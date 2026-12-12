@@ -6,7 +6,8 @@ Changelog generator for Jenkins Core
 The tools in this repo help with the creation of Jenkins core changelog drafts ([weekly](https://jenkins.io/changelog/), [LTS](https://jenkins.io/changelog-stable/)).
 The Jenkins changelog is maintained in [the jenkins-infra/jenkins.io repository](https://github.com/jenkins-infra/jenkins.io/tree/master/content/_data/changelogs), and the generated pull requests should be submitted there.
 
-To test the weekly YAML merge locally, install the Python dependencies from `requirements.txt` in a virtual environment and run `ruby tests/test_replace_changelog_entry.rb` with Minitest available. The tests use temporary YAML files and do not contact GitHub.
+With Minitest available, run `ruby tests/test_generate_jenkins_changelog.rb` to test changelog generation with a temporary Git repository and stubbed GitHub responses.
+To test the weekly YAML merge locally, install the Python dependencies from `requirements.txt` in a virtual environment and run `ruby tests/test_replace_changelog_entry.rb`. Neither test contacts GitHub.
 
 # generate-jenkins-changelog
 
