@@ -109,6 +109,7 @@ diff.each_line do |line|
 			# "message": "Update core/src/main/java/hudson/model/HealthReport.java\n\nCo-Authored-By: Zbynek Konecny <zbynek1729@gmail.com>"
 			# There is no REST API AFAICT, user => GitHub ID conversion also requires additional calls
 			authors = []
+			pr_author = pr_json['user'] ? pr_json['user']['login'] : nil
 			unresolvedAuthorEmails = []
 			unresolvedAuthorNames = Hash.new
 			commits_json.each do | commit |
@@ -122,17 +123,29 @@ diff.each_line do |line|
 			end
 
 			#NOTE(oleg_nenashev): This code will be also needed for parsing co-authors
+			seen_unresolved_names = {}
 			unresolvedAuthorEmails.uniq.each do | email | # Try resolving users by asking GitHub
-				STDERR.puts "Resolving GitHub ID for #{unresolvedAuthorNames[email]} (#{email})"
+				name = unresolvedAuthorNames[email]
+				normalized_name = name.to_s.strip.downcase
+				if !normalized_name.empty? && seen_unresolved_names[normalized_name]
+					next
+				end
+				seen_unresolved_names[normalized_name] = true unless normalized_name.empty?
+
+				STDERR.puts "Resolving GitHub ID for #{name} (#{email})"
 				usersearch_string = `curl --fail --silent -u #{curl_auth} https://api.github.com/search/users?q=#{email}%20in:email`
 				usersearch = JSON.parse(usersearch_string)
 				if usersearch["items"] && usersearch["items"].length() > 0
 					githubId = usersearch["items"].first["login"]
 					authors << githubId
 				else
-					authors << "#{unresolvedAuthorNames[email]} (#{email})"
+					# Fall back to the pull request creator when commit author identity cannot be resolved
+					authors << (pr_author || "#{name} (#{email})")
 				end
 			end
+
+			# Ensure PR creator is credited when no commit author could be resolved
+			authors << pr_author if authors.empty? && pr_author
 
 			entry['authors'] = authors.uniq
 			all_authors += entry['authors']
