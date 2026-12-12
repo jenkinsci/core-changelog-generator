@@ -123,14 +123,8 @@ diff.each_line do |line|
 			end
 
 			#NOTE(oleg_nenashev): This code will be also needed for parsing co-authors
-			seen_unresolved_names = {}
 			unresolvedAuthorEmails.uniq.each do | email | # Try resolving users by asking GitHub
 				name = unresolvedAuthorNames[email]
-				normalized_name = name.to_s.strip.downcase
-				if !normalized_name.empty? && seen_unresolved_names[normalized_name]
-					next
-				end
-				seen_unresolved_names[normalized_name] = true unless normalized_name.empty?
 
 				STDERR.puts "Resolving GitHub ID for #{name} (#{email})"
 				usersearch_string = `curl --fail --silent -u #{curl_auth} https://api.github.com/search/users?q=#{email}%20in:email`
