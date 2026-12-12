@@ -38,6 +38,13 @@ class GenerateJenkinsChangelogTest < Minitest::Test
     assert_equal "TODO fixup changelog\n(No proposed changelog)", generate_message(body)
   end
 
+  def test_preserves_the_certificate_year_range
+    entry = "Add a new Jenkins project root certificate as a trust anchor for update sites (2026-2036) in preparation for the current one's expiration in 2028."
+    body = "### Proposed changelog entries\n- #{entry}\n"
+
+    assert_equal "TODO fixup changelog\n#{entry}", generate_message(body)
+  end
+
   private
 
   def generate_message(body)
