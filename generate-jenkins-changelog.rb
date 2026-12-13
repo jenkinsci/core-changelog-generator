@@ -112,6 +112,9 @@ diff.each_line do |line|
 			unresolvedAuthorEmails = []
 			unresolvedAuthorNames = Hash.new
 			commits_json.each do | commit |
+				# Ignore merge commits: merging is maintainer work and does not
+				# represent the functional change (see issue #9).
+				next if commit["parents"] && commit["parents"].length > 1
 				if commit["author"] # GitHub committer info is attached
 					authors << commit["author"]["login"]
 				else
