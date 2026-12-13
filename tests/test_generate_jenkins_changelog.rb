@@ -45,9 +45,24 @@ class GenerateJenkinsChangelogTest < Minitest::Test
     assert_equal "TODO fixup changelog\n#{entry}", generate_message(body)
   end
 
+  def test_merge_commit_authors_are_ignored
+    commits = [
+      { 'author' => { 'login' => 'contributor' }, 'parents' => [{ 'sha' => 'a' }] },
+      { 'author' => { 'login' => 'maintainer' },
+        'parents' => [{ 'sha' => 'b' }, { 'sha' => 'c' }] }
+    ]
+    entry = generate_entry("### Proposed changelog entries\n- Fix example.\n", commits)
+
+    assert_equal ['contributor'], entry.fetch('authors')
+  end
+
   private
 
   def generate_message(body)
+    generate_entry(body).fetch('message')
+  end
+
+  def generate_entry(body, commits = [])
     Dir.mktmpdir do |directory|
       git(directory, 'init', '--quiet', '--object-format=sha1')
       git(directory, 'commit', '--quiet', '--allow-empty', '-m', 'Previous release')
@@ -58,11 +73,12 @@ class GenerateJenkinsChangelogTest < Minitest::Test
       File.write(File.join(directory, 'pull.json'), JSON.generate(
         'title' => 'Fix changelog example', 'body' => body, 'labels' => [{ 'name' => 'bug' }]
       ))
+      File.write(File.join(directory, 'commits.json'), JSON.generate(commits))
       curl = File.join(directory, 'curl')
       File.write(curl, <<~SH)
         #!/bin/sh
         case "$*" in
-          *'/pulls/12345/commits') printf '[]' ;;
+          *'/pulls/12345/commits') cat commits.json ;;
           *'/pulls/12345') cat pull.json ;;
           *) exit 1 ;;
         esac
@@ -77,7 +93,7 @@ class GenerateJenkinsChangelogTest < Minitest::Test
       }
       output, error, status = Open3.capture3(env, RbConfig.ruby, GENERATOR, '2.580.3', chdir: directory)
       assert status.success?, error
-      YAML.safe_load(output, permitted_classes: [Date]).first.fetch('changes').first.fetch('message')
+      YAML.safe_load(output, permitted_classes: [Date]).first.fetch('changes').first
     end
   end
 
