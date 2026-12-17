@@ -45,9 +45,30 @@ class GenerateJenkinsChangelogTest < Minitest::Test
     assert_equal "TODO fixup changelog\n#{entry}", generate_message(body)
   end
 
+  def test_co_authors_are_resolved_once_from_trailers_only
+    message = <<~MESSAGE
+      Subject
+
+      Co-authored-by: Ignored <body@example.org>
+      This paragraph is not a trailer.
+
+      Co-Authored-By: Alex Example <alex+dev@example.org>
+      Co-authored-by: Alex Example <alex+dev@example.org>
+      Co-authored-by: Unlinked User <unknown@example.org>
+    MESSAGE
+    commits = [{ 'author' => { 'login' => 'primary' }, 'commit' => { 'message' => message } }]
+    change = generate_change('No proposed entry', commits)
+
+    assert_equal ['primary', 'alex', 'Unlinked User (unknown@example.org)'], change.fetch('authors')
+  end
+
   private
 
   def generate_message(body)
+    generate_change(body, []).fetch('message')
+  end
+
+  def generate_change(body, commits)
     Dir.mktmpdir do |directory|
       git(directory, 'init', '--quiet', '--object-format=sha1')
       git(directory, 'commit', '--quiet', '--allow-empty', '-m', 'Previous release')
@@ -58,11 +79,14 @@ class GenerateJenkinsChangelogTest < Minitest::Test
       File.write(File.join(directory, 'pull.json'), JSON.generate(
         'title' => 'Fix changelog example', 'body' => body, 'labels' => [{ 'name' => 'bug' }]
       ))
+      File.write(File.join(directory, 'commits.json'), JSON.generate(commits))
       curl = File.join(directory, 'curl')
       File.write(curl, <<~SH)
         #!/bin/sh
         case "$*" in
-          *'/pulls/12345/commits') printf '[]' ;;
+          *'/pulls/12345/commits') cat commits.json ;;
+          *'q=alex%2Bdev%40example.org+in%3Aemail') echo '{"items":[{"login":"alex"}]}' ;;
+          *'q=unknown%40example.org+in%3Aemail') echo '{"items":[]}' ;;
           *'/pulls/12345') cat pull.json ;;
           *) exit 1 ;;
         esac
@@ -77,7 +101,7 @@ class GenerateJenkinsChangelogTest < Minitest::Test
       }
       output, error, status = Open3.capture3(env, RbConfig.ruby, GENERATOR, '2.580.3', chdir: directory)
       assert status.success?, error
-      YAML.safe_load(output, permitted_classes: [Date]).first.fetch('changes').first.fetch('message')
+      YAML.safe_load(output, permitted_classes: [Date]).first.fetch('changes').first
     end
   end
 
