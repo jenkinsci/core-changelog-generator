@@ -3,6 +3,8 @@
 require 'date'
 require 'yaml'
 require 'json'
+require 'open3'
+require 'uri'
 
 git_repo = Dir.pwd
 
@@ -105,9 +107,6 @@ diff.each_line do |line|
 			end
 
 			# Resolve Authors
-			# TODO(oleg_nenashev): GitHub REST API returns coauthors only as a part of the commit message string
-			# "message": "Update core/src/main/java/hudson/model/HealthReport.java\n\nCo-Authored-By: Zbynek Konecny <zbynek1729@gmail.com>"
-			# There is no REST API AFAICT, user => GitHub ID conversion also requires additional calls
 			authors = []
 			unresolvedAuthorEmails = []
 			unresolvedAuthorNames = Hash.new
@@ -119,12 +118,32 @@ diff.each_line do |line|
 					unresolvedAuthorEmails << author["email"]
 					unresolvedAuthorNames[author["email"]] = author["name"]
 				end
+
+				message = commit.dig('commit', 'message').to_s
+				next unless message.match?(/^Co-authored-by:/i)
+
+				trailers, status = Open3.capture2('git', 'interpret-trailers', '--parse', stdin_data: message)
+				next unless status.success?
+
+				trailers.each_line do |line|
+					match = /^Co-authored-by:\s+(.+?)\s+<([^<>\s]+@[^<>\s]+)>\s*$/i.match(line)
+					next unless match
+
+					name, email = match.captures
+					unresolvedAuthorEmails << email
+					unresolvedAuthorNames[email] ||= name
+				end
 			end
 
-			#NOTE(oleg_nenashev): This code will be also needed for parsing co-authors
 			unresolvedAuthorEmails.uniq.each do | email | # Try resolving users by asking GitHub
 				STDERR.puts "Resolving GitHub ID for #{unresolvedAuthorNames[email]} (#{email})"
-				usersearch_string = `curl --fail --silent -u #{curl_auth} https://api.github.com/search/users?q=#{email}%20in:email`
+				query = URI.encode_www_form_component(email + ' in:email')
+				usersearch_string, status = Open3.capture2('curl', '--fail', '--silent', '-u', curl_auth.to_s,
+					"https://api.github.com/search/users?q=#{query}")
+				unless status.success?
+					authors << "#{unresolvedAuthorNames[email]} (#{email})"
+					next
+				end
 				usersearch = JSON.parse(usersearch_string)
 				if usersearch["items"] && usersearch["items"].length() > 0
 					githubId = usersearch["items"].first["login"]
